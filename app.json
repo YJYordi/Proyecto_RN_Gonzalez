@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Proyecto RN",
+    "slug": "proyecto-rn",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#ffffff",
+      "resizeMode": "contain"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.proyectorn.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.proyectorn.app"
+    },
+    "plugins": [],
+    "scheme": "proyectorn",
+    "sdkVersion": "51.0.0"
+  }
+}
+
