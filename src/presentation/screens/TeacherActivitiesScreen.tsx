@@ -11,6 +11,7 @@ import {
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Navbar } from '../components/Navbar';
+import { HamburgerMenu } from '../components/HamburgerMenu';
 import { Button } from '../components/Button';
 import { useTheme } from '../hooks/ThemeContext';
 import { useCourse } from '../hooks/useCourse';
@@ -44,6 +45,7 @@ export const TeacherActivitiesScreen: React.FC = () => {
   
   const [activitiesByCategory, setActivitiesByCategory] = useState<{ [key: string]: any[] }>({});
   const [loadingActivities, setLoadingActivities] = useState<{ [key: string]: boolean }>({});
+  const [menuVisible, setMenuVisible] = useState(false);
 
   // Función para cargar actividades
   const loadAllActivities = useCallback(async () => {
@@ -77,7 +79,11 @@ export const TeacherActivitiesScreen: React.FC = () => {
   // Recargar cuando se vuelve a la pantalla
   useFocusEffect(
     useCallback(() => {
-      loadAllActivities();
+      // Pequeño delay para asegurar que la navegación se complete
+      const timer = setTimeout(() => {
+        loadAllActivities();
+      }, 100);
+      return () => clearTimeout(timer);
     }, [loadAllActivities])
   );
 
@@ -154,23 +160,38 @@ export const TeacherActivitiesScreen: React.FC = () => {
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
+          {/* Header with Back Button and Hamburger Menu */}
+          <View
             style={[
-              styles.backButton,
+              styles.headerRow,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
-            onPress={() => navigation.navigate('CourseManagement', { courseId })}
-            activeOpacity={0.7}
           >
-            <Text style={styles.backIcon}>←</Text>
-            <Text style={[styles.backText, { color: colors.primary }]}>
-              Volver a gestión
-            </Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.navigate('CourseManagement', { courseId })}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>
+                ← Volver
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
+              onPress={() => setMenuVisible(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.hamburgerIcon}>☰</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Header */}
-          <View style={styles.header}>
+          <View
+            style={[
+              styles.header,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <View style={styles.headerActions}>
               <Text style={[styles.title, { color: colors.text }]}>
                 Actividades del Curso
@@ -308,12 +329,39 @@ export const TeacherActivitiesScreen: React.FC = () => {
               ]}
             >
               <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No hay categorías creadas. Crea una categoría para comenzar.
+                No hay categorías creadas.
               </Text>
+              <Button
+                title="Crear primera categoría"
+                onPress={() => navigation.navigate('CreateCategory', { courseId })}
+                variant="primary"
+                style={styles.createCategoryButton}
+              />
             </View>
           )}
         </View>
       </ScrollView>
+
+      <HamburgerMenu
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        onContentPress={() => {
+          navigation.navigate('TeacherContent', { courseId });
+        }}
+        onActivitiesPress={() => {
+          // Ya estamos en actividades
+        }}
+        onGroupsPress={() => {
+          navigation.navigate('TeacherGroups', { courseId });
+        }}
+        onStudentsPress={() => {
+          navigation.navigate('TeacherStudents', { courseId });
+        }}
+        onCategoriesPress={() => {
+          navigation.navigate('TeacherCategories', { courseId });
+        }}
+        onGradesPress={undefined}
+      />
     </View>
   );
 };
@@ -328,27 +376,27 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  backButton: {
+  headerRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    padding: 16,
     borderRadius: 12,
     borderWidth: 1,
     marginBottom: 20,
-    gap: 8,
   },
-  backIcon: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#4A90E2',
+  backButton: {
+    flex: 1,
   },
   backText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   header: {
     marginBottom: 24,
+    padding: 20,
+    borderRadius: 12,
+    borderWidth: 1,
   },
   headerActions: {
     flexDirection: 'row',
@@ -367,6 +415,18 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 16,
+  },
+  hamburgerButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+  hamburgerIcon: {
+    fontSize: 20,
+    color: '#FFFFFF',
   },
   categoriesSection: {
     gap: 24,
@@ -464,7 +524,11 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
+    marginBottom: 16,
     textAlign: 'center',
+  },
+  createCategoryButton: {
+    paddingHorizontal: 24,
   },
   loadingContainer: {
     flex: 1,

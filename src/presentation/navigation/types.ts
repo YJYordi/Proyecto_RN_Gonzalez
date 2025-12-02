@@ -11,6 +11,7 @@ export type RootStackParamList = {
   Profile: undefined;
   MyCourses: undefined;
   CreateCourse: undefined;
+  EditCourse: { courseId: string };
   CourseManagement: { courseId: string };
   CourseContent: { courseId: string };
   TeacherActivities: { courseId: string };
@@ -23,9 +24,13 @@ export type RootStackParamList = {
   CreateActivity: { categoryId: string };
   EditActivity: { activityId: string; courseId: string };
   StudentActivities: { courseId: string };
+  StudentContent: { courseId: string };
   StudentGrades: { courseId: string };
+  StudentCategories: { courseId: string };
+  SubmitActivity: { activityId: string; courseId: string };
   Classmates: { courseId: string };
   TeacherStudents: { courseId: string };
+  EditProfile: undefined;
   TestApi: undefined;
 };
 

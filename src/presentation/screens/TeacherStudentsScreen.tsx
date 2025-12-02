@@ -11,6 +11,7 @@ import {
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Navbar } from '../components/Navbar';
+import { HamburgerMenu } from '../components/HamburgerMenu';
 import { useTheme } from '../hooks/ThemeContext';
 import { useCourse } from '../hooks/useCourse';
 import { DIContainer } from '../../di/container';
@@ -39,6 +40,7 @@ export const TeacherStudentsScreen: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredStudents, setFilteredStudents] = useState<any[]>([]);
+  const [menuVisible, setMenuVisible] = useState(false);
 
   useEffect(() => {
     loadStudents();
@@ -61,17 +63,12 @@ export const TeacherStudentsScreen: React.FC = () => {
   const loadStudents = async () => {
     try {
       setLoading(true);
-      const databaseService = container.getDatabaseService();
-      
       // Obtener todas las membresías del curso donde el rol es estudiante
-      const memberships = await databaseService.read('course_memberships', {
-        course_id: courseId,
-        role: 'estudiante',
-      });
+      const memberships = await container.getStudentsByCourseIdUseCase.execute(courseId);
 
       // Obtener los detalles de cada estudiante
       // membership.user_id ahora es el auth_id del usuario
-      const studentPromises = memberships.map(async (membership: any) => {
+      const studentPromises = memberships.map(async (membership) => {
         try {
           const user = await container.getUserByAuthIdUseCase.execute(membership.user_id);
           return {
@@ -154,17 +151,36 @@ export const TeacherStudentsScreen: React.FC = () => {
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => navigation.goBack()}
-            activeOpacity={0.7}
+          {/* Header with Back Button and Hamburger Menu */}
+          <View
+            style={[
+              styles.headerRow,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
           >
-            <Text style={[styles.backText, { color: colors.primary }]}>← Volver</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.goBack()}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>← Volver</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
+              onPress={() => setMenuVisible(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.hamburgerIcon}>☰</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Header */}
-          <View style={styles.header}>
+          <View
+            style={[
+              styles.header,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Text style={[styles.title, { color: colors.text }]}>
               Estudiantes del Curso
             </Text>
@@ -276,6 +292,27 @@ export const TeacherStudentsScreen: React.FC = () => {
           )}
         </View>
       </ScrollView>
+
+      <HamburgerMenu
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        onContentPress={() => {
+          navigation.navigate('TeacherContent', { courseId });
+        }}
+        onActivitiesPress={() => {
+          navigation.navigate('TeacherActivities', { courseId });
+        }}
+        onGroupsPress={() => {
+          navigation.navigate('TeacherGroups', { courseId });
+        }}
+        onStudentsPress={() => {
+          // Ya estamos en estudiantes
+        }}
+        onCategoriesPress={() => {
+          navigation.navigate('TeacherCategories', { courseId });
+        }}
+        onGradesPress={undefined}
+      />
     </View>
   );
 };
@@ -290,15 +327,39 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  backButton: {
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
     marginBottom: 20,
+  },
+  backButton: {
+    flex: 1,
   },
   backText: {
     fontSize: 16,
     fontWeight: '500',
   },
+  hamburgerButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+  hamburgerIcon: {
+    fontSize: 20,
+    color: '#FFFFFF',
+  },
   header: {
     marginBottom: 24,
+    padding: 20,
+    borderRadius: 12,
+    borderWidth: 1,
   },
   title: {
     fontSize: 28,

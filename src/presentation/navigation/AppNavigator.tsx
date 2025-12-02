@@ -12,6 +12,7 @@ import { CourseDetailScreen } from '../screens/CourseDetailScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { MyCoursesScreen } from '../screens/MyCoursesScreen';
 import { CreateCourseScreen } from '../screens/CreateCourseScreen';
+import { EditCourseScreen } from '../screens/EditCourseScreen';
 import { CourseManagementScreen } from '../screens/CourseManagementScreen';
 import { CourseContentScreen } from '../screens/CourseContentScreen';
 import { TeacherActivitiesScreen } from '../screens/TeacherActivitiesScreen';
@@ -24,9 +25,13 @@ import { CreateCategoryScreen } from '../screens/CreateCategoryScreen';
 import { CreateActivityScreen } from '../screens/CreateActivityScreen';
 import { EditActivityScreen } from '../screens/EditActivityScreen';
 import { StudentActivitiesScreen } from '../screens/StudentActivitiesScreen';
+import { StudentContentScreen } from '../screens/StudentContentScreen';
 import { StudentGradesScreen } from '../screens/StudentGradesScreen';
+import { StudentCategoriesScreen } from '../screens/StudentCategoriesScreen';
+import { SubmitActivityScreen } from '../screens/SubmitActivityScreen';
 import { ClassmatesScreen } from '../screens/ClassmatesScreen';
 import { TeacherStudentsScreen } from '../screens/TeacherStudentsScreen';
+import { EditProfileScreen } from '../screens/EditProfileScreen';
 import { TestApiScreen } from '../screens/TestApiScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -83,6 +88,11 @@ export const AppNavigator: React.FC = () => {
         name="CreateCourse"
         component={CreateCourseScreen}
         options={{ title: 'Crear Curso' }}
+      />
+      <Stack.Screen
+        name="EditCourse"
+        component={EditCourseScreen}
+        options={{ title: 'Editar Curso' }}
       />
       <Stack.Screen
         name="CourseManagement"
@@ -145,9 +155,24 @@ export const AppNavigator: React.FC = () => {
         options={{ title: 'Actividades' }}
       />
       <Stack.Screen
+        name="StudentContent"
+        component={StudentContentScreen}
+        options={{ title: 'Contenido' }}
+      />
+      <Stack.Screen
         name="StudentGrades"
         component={StudentGradesScreen}
         options={{ title: 'Calificaciones' }}
+      />
+      <Stack.Screen
+        name="StudentCategories"
+        component={StudentCategoriesScreen}
+        options={{ title: 'Categorías' }}
+      />
+      <Stack.Screen
+        name="SubmitActivity"
+        component={SubmitActivityScreen}
+        options={{ title: 'Entregar Actividad' }}
       />
       <Stack.Screen
         name="Classmates"
@@ -158,6 +183,11 @@ export const AppNavigator: React.FC = () => {
         name="TeacherStudents"
         component={TeacherStudentsScreen}
         options={{ title: 'Estudiantes' }}
+      />
+      <Stack.Screen
+        name="EditProfile"
+        component={EditProfileScreen}
+        options={{ title: 'Editar Perfil' }}
       />
       <Stack.Screen
         name="TestApi"

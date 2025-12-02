@@ -8,6 +8,7 @@ import { AppNavigator } from './src/presentation/navigation/AppNavigator';
 import { ApiInterceptor } from './src/infrastructure/api/apiInterceptor';
 import { AuthService } from './src/infrastructure/auth/authService';
 import { DIContainer } from './src/di/container';
+import { PermissionService } from './src/infrastructure/permissions/permissionService';
 
 const AppContent: React.FC = () => {
   const { theme, isDark, isLoading: themeLoading } = useTheme();
@@ -76,6 +77,28 @@ export default function App() {
     };
 
     ApiInterceptor.initialize(refreshTokenCallback, clearTokensCallback);
+
+    // Solicitar permisos de ubicación y trabajo en segundo plano
+    const requestPermissions = async () => {
+      try {
+        // Solicitar permisos de ubicación cuando la app está en uso
+        await PermissionService.requestLocationPermission();
+        
+        // Solicitar permisos de ubicación en segundo plano
+        await PermissionService.requestBackgroundLocationPermission();
+      } catch (error) {
+        console.error('Error requesting permissions:', error);
+      }
+    };
+
+    // Solicitar permisos después de un pequeño delay para que la app se inicialice
+    const timeoutId = setTimeout(() => {
+      requestPermissions();
+    }, 1000);
+
+    return () => {
+      clearTimeout(timeoutId);
+    };
   }, []);
 
               return (

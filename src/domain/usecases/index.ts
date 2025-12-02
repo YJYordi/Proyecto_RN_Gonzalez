@@ -32,6 +32,9 @@ export * from './activity/CreateActivityUseCase';
 export * from './activity/UpdateActivityUseCase';
 export * from './activity/DeleteActivityUseCase';
 
+// Activity Submission Use Cases
+export * from './activitySubmission';
+
 // Group Use Cases
 export * from './group/GetGroupsByCategoryIdUseCase';
 export * from './group/GetGroupByIdUseCase';
@@ -49,10 +52,28 @@ export * from './auth/VerifyTokenUseCase';
 // Course Membership Use Cases
 export * from './courseMembership/EnrollInCourseUseCase';
 export * from './courseMembership/JoinCourseByCodeUseCase';
+export * from './courseMembership/GetCourseMembershipsByCourseIdUseCase';
+export * from './courseMembership/GetCourseMembershipsByUserIdUseCase';
+export * from './courseMembership/GetCourseMembershipByIdUseCase';
+export * from './courseMembership/DeleteCourseMembershipUseCase';
+export * from './courseMembership/GetStudentsByCourseIdUseCase';
 
 // Group Membership Use Cases
 export * from './groupMembership/JoinGroupUseCase';
 export * from './groupMembership/LeaveGroupUseCase';
 export * from './groupMembership/AddStudentToGroupUseCase';
 export * from './groupMembership/RemoveStudentFromGroupUseCase';
+export * from './groupMembership/GetGroupMembershipsByGroupIdUseCase';
+export * from './groupMembership/GetGroupMembershipsByUserIdUseCase';
+export * from './groupMembership/GetGroupMembershipByIdUseCase';
+export * from './groupMembership/GetGroupMembershipByGroupIdAndUserIdUseCase';
+export * from './groupMembership/DeleteGroupMembershipUseCase';
+
+// Content Use Cases
+export * from './content/CreateContentUseCase';
+export * from './content/GetContentsByCourseIdUseCase';
+export * from './content/GetContentsByCategoryIdUseCase';
+export * from './content/GetContentByIdUseCase';
+export * from './content/UpdateContentUseCase';
+export * from './content/DeleteContentUseCase';
 

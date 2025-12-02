@@ -14,6 +14,7 @@ interface AuthContextType {
   signup: (email: string, password: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshToken: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -181,8 +182,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // Cargar o crear el usuario en la tabla users
       await loadUserFromToken(response.accessToken, email, userName);
     } catch (error: any) {
-      console.error('Error en login:', error);
-      throw new Error(error.message || 'Error al iniciar sesión');
+      // No loguear el error técnico completo, solo procesarlo
+      // El error será manejado en la pantalla de login con mensajes amigables
+      const errorMessage = error?.message || 'Error al iniciar sesión';
+      throw new Error(errorMessage);
     }
   };
 
@@ -205,7 +208,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // NO establecemos isAuthenticated ni cargamos usuario aquí
       // El usuario será redirigido a login
     } catch (error: any) {
-      throw new Error(error.message || 'Error al registrar usuario');
+      // No loguear el error técnico completo, solo procesarlo
+      // El error será manejado en la pantalla de signup con mensajes amigables
+      const errorMessage = error?.message || 'Error al registrar usuario';
+      throw new Error(errorMessage);
     }
   };
 
@@ -240,6 +246,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
+  const refreshUser = async () => {
+    if (!userId) return;
+    try {
+      const userData = await container.getUserByAuthIdUseCase.execute(userId);
+      if (userData) {
+        setUser(userData);
+      }
+    } catch (error) {
+      console.error('Error refreshing user:', error);
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -251,6 +269,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         signup,
         logout,
         refreshToken,
+        refreshUser,
       }}
     >
       {children}

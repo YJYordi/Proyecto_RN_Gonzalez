@@ -45,7 +45,7 @@ export const MyCoursesScreen: React.FC = () => {
 
       // Cargar cursos inscritos (membresías donde el usuario es estudiante)
       try {
-        const memberships = await container.courseMembershipRepository.getByUserId(userId);
+        const memberships = await container.getCourseMembershipsByUserIdUseCase.execute(userId);
         const enrolledCourseIds = memberships
           .filter((m) => m.role === 'estudiante' || m.role === 'student')
           .map((m) => m.course_id);
@@ -87,17 +87,29 @@ export const MyCoursesScreen: React.FC = () => {
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => navigation.navigate('Home')}
-            activeOpacity={0.7}
+          {/* Header with Back Button */}
+          <View
+            style={[
+              styles.headerRow,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
           >
-            <Text style={[styles.backText, { color: colors.primary }]}>← Volver</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.navigate('Home')}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>← Volver</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Header */}
-          <View style={styles.header}>
+          <View
+            style={[
+              styles.header,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Text style={[styles.title, { color: colors.text }]}>Mis Cursos</Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               Gestiona tus cursos creados e inscripciones
@@ -208,14 +220,23 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 20,
+  },
+  backButton: {
+    flex: 1,
+  },
   scrollView: {
     flex: 1,
   },
   content: {
     padding: 20,
-  },
-  backButton: {
-    marginBottom: 20,
   },
   backText: {
     fontSize: 16,
@@ -223,6 +244,14 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 32,
+    padding: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
   },
   title: {
     fontSize: 28,

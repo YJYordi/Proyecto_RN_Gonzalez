@@ -14,6 +14,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Button } from '../components/Button';
 import { useTheme } from '../hooks/ThemeContext';
 import { useAuth } from '../auth/AuthContext';
+import { getAuthErrorMessage, getAuthErrorTitle } from '../utils/authErrorHandler';
 
 interface LoginScreenProps {
   onLoginSuccess?: () => void;
@@ -47,7 +48,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         navigation.navigate('Home' as never);
       }
     } catch (error: any) {
-      Alert.alert('Error al iniciar sesión', error.message || 'Credenciales inválidas');
+      const errorTitle = getAuthErrorTitle(error, 'login');
+      const errorMessage = getAuthErrorMessage(error);
+      Alert.alert(errorTitle, errorMessage);
     } finally {
       setLoading(false);
     }

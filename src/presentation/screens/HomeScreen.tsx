@@ -47,7 +47,7 @@ export const HomeScreen: React.FC = () => {
 
     try {
       setLoadingEnrollments(true);
-      const memberships = await container.courseMembershipRepository.getByUserId(currentUserId);
+      const memberships = await container.getCourseMembershipsByUserIdUseCase.execute(currentUserId);
       if (isMountedRef.current) {
         const enrolledIds = new Set(
           memberships

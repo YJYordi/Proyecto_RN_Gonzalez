@@ -54,17 +54,15 @@ export const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     },
   ];
 
-  // Agregar categorías solo para profesores
-  const teacherMenuItems = isTeacher
-    ? [
-        ...baseMenuItems,
-        {
-          icon: '📁',
-          label: 'Categorías',
-          onPress: onCategoriesPress,
-        },
-      ]
-    : baseMenuItems;
+  // Agregar categorías para todos (profesores y estudiantes)
+  const menuItemsWithCategories = [
+    ...baseMenuItems,
+    {
+      icon: '📁',
+      label: 'Categorías',
+      onPress: onCategoriesPress,
+    },
+  ];
 
   // Agregar opción según el rol
   const roleMenuItem = isTeacher
@@ -80,7 +78,7 @@ export const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
       };
 
   const menuItems = [
-    ...teacherMenuItems,
+    ...menuItemsWithCategories,
     roleMenuItem,
     {
       icon: '📊',

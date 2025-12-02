@@ -18,6 +18,7 @@ import { Navbar } from '../components/Navbar';
 import { Button } from '../components/Button';
 import { HamburgerMenu } from '../components/HamburgerMenu';
 import { useTheme } from '../hooks/ThemeContext';
+import { useAuth } from '../auth/AuthContext';
 import { useCategoriesByCourse } from '../hooks/useCategories';
 import { DIContainer } from '../../di/container';
 import { RootStackParamList } from '../navigation/types';
@@ -34,7 +35,11 @@ export const EditActivityScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { activityId, courseId } = route.params;
   const { colors } = useTheme();
+  const { userId } = useAuth();
   const container = DIContainer.getInstance();
+  
+  const [isTeacher, setIsTeacher] = useState<boolean>(false);
+  const [checkingRole, setCheckingRole] = useState<boolean>(true);
   
   const { categories, loading: categoriesLoading } = useCategoriesByCourse(
     container.getCategoriesByCourseIdUseCase,
@@ -53,6 +58,63 @@ export const EditActivityScreen: React.FC = () => {
   const [loadingActivity, setLoadingActivity] = useState(true);
   const [menuVisible, setMenuVisible] = useState(false);
 
+  // Verificar si el usuario es profesor
+  useEffect(() => {
+    const checkUserRole = async () => {
+      if (!userId || !courseId) {
+        setCheckingRole(false);
+        return;
+      }
+      
+      try {
+        setCheckingRole(true);
+                const memberships = await container.getCourseMembershipsByCourseIdUseCase.execute(courseId);
+        const userMembership = memberships.find((m) => m.user_id === userId);
+        
+        if (userMembership) {
+          const role = userMembership.role;
+          const teacherRole = role === 'profesor' || role === 'teacher';
+          setIsTeacher(teacherRole);
+          
+          if (!teacherRole) {
+            Alert.alert('Acceso denegado', 'Solo los profesores pueden editar actividades.');
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home');
+            }
+          }
+        } else {
+          // Si no hay membresía, verificar si es el creador del curso
+          const course = await container.getCourseByIdUseCase.execute(courseId);
+          const isCreator = course?.creator_id === userId;
+          setIsTeacher(isCreator);
+          
+          if (!isCreator) {
+            Alert.alert('Acceso denegado', 'Solo los profesores pueden editar actividades.');
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home');
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Error checking user role:', error);
+        Alert.alert('Error', 'No se pudo verificar el rol del usuario.');
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate('Home');
+        }
+      } finally {
+        setCheckingRole(false);
+      }
+    };
+
+    checkUserRole();
+  }, [userId, courseId, container, navigation]);
+
   // Cargar datos de la actividad
   useEffect(() => {
     const loadActivity = async () => {
@@ -69,12 +131,20 @@ export const EditActivityScreen: React.FC = () => {
           setDueDate(activity.due_date ? new Date(activity.due_date) : null);
         } else {
           Alert.alert('Error', 'No se pudo cargar la actividad');
-          navigation.goBack();
+          if (navigation.canGoBack()) {
+            navigation.goBack();
+          } else {
+            navigation.navigate('Home');
+          }
         }
       } catch (error) {
         console.error('Error loading activity:', error);
         Alert.alert('Error', 'No se pudo cargar la actividad');
-        navigation.goBack();
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate('Home');
+        }
       } finally {
         setLoadingActivity(false);
       }
@@ -83,7 +153,7 @@ export const EditActivityScreen: React.FC = () => {
     if (activityId) {
       loadActivity();
     }
-  }, [activityId]);
+  }, [activityId, container, navigation]);
 
   const handleUpdateActivity = async () => {
     if (!activityName.trim()) {
@@ -126,12 +196,13 @@ export const EditActivityScreen: React.FC = () => {
 
       await container.updateActivityUseCase.execute(activityId, activityData);
       
-      Alert.alert('Éxito', `Actividad "${activityData.name}" actualizada exitosamente`, [
-        {
-          text: 'OK',
-          onPress: () => navigation.goBack(),
-        },
-      ]);
+      // Navegar primero y luego mostrar el alert para que useFocusEffect se ejecute
+      navigation.goBack();
+      
+      // Mostrar alert después de un pequeño delay para que la navegación se complete
+      setTimeout(() => {
+        Alert.alert('Éxito', `Actividad "${activityData.name}" actualizada exitosamente`);
+      }, 300);
     } catch (error: any) {
       const errorMessage = error?.message || error?.toString() || 'No se pudo actualizar la actividad';
       Alert.alert('Error', errorMessage);
@@ -140,6 +211,18 @@ export const EditActivityScreen: React.FC = () => {
       setLoading(false);
     }
   };
+
+  // No mostrar la pantalla si no es profesor
+  if (checkingRole || !isTeacher) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <Navbar />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </View>
+    );
+  }
 
   if (loadingActivity || categoriesLoading) {
     return (

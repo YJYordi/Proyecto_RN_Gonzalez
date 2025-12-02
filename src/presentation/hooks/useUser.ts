@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { User } from '../../domain/entities';
 import { GetUserByIdUseCase, GetUserByAuthIdUseCase, GetUserByEmailUseCase } from '../../domain/usecases';
 
@@ -24,9 +24,9 @@ export const useUser = (
       setUser(null);
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, loadUser]);
 
-  const loadUser = async () => {
+  const loadUser = useCallback(async () => {
     if (!userId) return;
     try {
       setLoading(true);
@@ -57,7 +57,7 @@ export const useUser = (
     } finally {
       setLoading(false);
     }
-  };
+  }, [userId, getUserUseCase]);
 
   return {
     user,

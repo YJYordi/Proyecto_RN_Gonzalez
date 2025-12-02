@@ -18,6 +18,7 @@ import { Navbar } from '../components/Navbar';
 import { Button } from '../components/Button';
 import { HamburgerMenu } from '../components/HamburgerMenu';
 import { useTheme } from '../hooks/ThemeContext';
+import { useAuth } from '../auth/AuthContext';
 import { useCategoriesByCourse, useCategory } from '../hooks/useCategories';
 import { DIContainer } from '../../di/container';
 import { RootStackParamList } from '../navigation/types';
@@ -34,7 +35,11 @@ export const CreateActivityScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { categoryId: routeCategoryId } = route.params;
   const { colors } = useTheme();
+  const { userId } = useAuth();
   const container = DIContainer.getInstance();
+  
+  const [isTeacher, setIsTeacher] = useState<boolean>(false);
+  const [checkingRole, setCheckingRole] = useState<boolean>(true);
   
   // Obtener la categoría para obtener el courseId
   const { category, loading: categoryLoading } = useCategory(
@@ -43,6 +48,79 @@ export const CreateActivityScreen: React.FC = () => {
   );
   
   const courseId = category?.course_id || '';
+  
+  // Verificar si el usuario es profesor
+  useEffect(() => {
+    const checkUserRole = async () => {
+      // No verificar si no hay userId (usuario no autenticado)
+      if (!userId) {
+        setCheckingRole(false);
+        return;
+      }
+      
+      // Esperar a que la categoría se cargue para obtener el courseId
+      if (!courseId || categoryLoading) {
+        if (!categoryLoading && !courseId) {
+          // Si ya terminó de cargar pero no hay courseId, hay un error
+          setCheckingRole(false);
+        }
+        return;
+      }
+      
+      try {
+        setCheckingRole(true);
+                const memberships = await container.getCourseMembershipsByCourseIdUseCase.execute(courseId);
+        const userMembership = memberships.find((m) => m.user_id === userId);
+        
+        if (userMembership) {
+          const role = userMembership.role;
+          const teacherRole = role === 'profesor' || role === 'teacher';
+          setIsTeacher(teacherRole);
+          
+          if (!teacherRole) {
+            Alert.alert('Acceso denegado', 'Solo los profesores pueden crear actividades.');
+            // Verificar si hay una pantalla anterior antes de hacer goBack
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home');
+            }
+          }
+        } else {
+          // Si no hay membresía, verificar si es el creador del curso
+          const course = await container.getCourseByIdUseCase.execute(courseId);
+          const isCreator = course?.creator_id === userId;
+          setIsTeacher(isCreator);
+          
+          if (!isCreator) {
+            Alert.alert('Acceso denegado', 'Solo los profesores pueden crear actividades.');
+            // Verificar si hay una pantalla anterior antes de hacer goBack
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home');
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Error checking user role:', error);
+        Alert.alert('Error', 'No se pudo verificar el rol del usuario.');
+        // Verificar si hay una pantalla anterior antes de hacer goBack
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate('Home');
+        }
+      } finally {
+        setCheckingRole(false);
+      }
+    };
+
+    if (courseId && !categoryLoading) {
+      checkUserRole();
+    }
+  }, [userId, courseId, categoryLoading, container, navigation]);
+  
   const { categories, loading: categoriesLoading } = useCategoriesByCourse(
     container.getCategoriesByCourseIdUseCase,
     courseId
@@ -51,22 +129,44 @@ export const CreateActivityScreen: React.FC = () => {
   const [activityName, setActivityName] = useState('');
   const [activityDescription, setActivityDescription] = useState('');
   const [durationMinutes, setDurationMinutes] = useState('60');
-  const [categoryId, setCategoryId] = useState(routeCategoryId);
+  const [categoryId, setCategoryId] = useState<string>(routeCategoryId || '');
   const [visibility, setVisibility] = useState(true);
   const [dueDate, setDueDate] = useState<Date | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [loading, setLoading] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [categoryInitialized, setCategoryInitialized] = useState(false);
 
   // Si hay categorías y no hay categoryId seleccionado, seleccionar la primera
   useEffect(() => {
-    if (categories.length > 0 && !categoryId) {
-      setCategoryId(categories[0]._id);
-    } else if (routeCategoryId) {
-      setCategoryId(routeCategoryId);
+    // Solo establecer la categoría inicial una vez cuando las categorías se carguen
+    if (categories.length > 0 && !categoryInitialized) {
+      // Si hay routeCategoryId y existe en las categorías, usarlo
+      if (routeCategoryId && categories.some(cat => cat._id === routeCategoryId)) {
+        setCategoryId(routeCategoryId);
+      } else {
+        // Si no, usar la primera categoría disponible
+        setCategoryId(categories[0]._id);
+      }
+      setCategoryInitialized(true);
     }
-  }, [categories, routeCategoryId]);
+  }, [categories, routeCategoryId, categoryInitialized]);
+  
+  // No mostrar la pantalla si no es profesor o si aún se está cargando
+  if (categoryLoading || checkingRole || (courseId && !isTeacher)) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <Navbar />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+            {categoryLoading ? 'Cargando categoría...' : 'Verificando permisos...'}
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   const handleCreateActivity = async () => {
     if (!activityName.trim()) {
@@ -247,30 +347,32 @@ export const CreateActivityScreen: React.FC = () => {
                 <Text style={[styles.label, { color: colors.text }]}>Categoría *</Text>
                 {categories.length > 0 ? (
                   <View style={styles.categoryButtons}>
-                    {categories.map((category) => (
-                      <TouchableOpacity
-                        key={category._id}
-                        style={[
-                          styles.categoryButton,
-                          categoryId === category._id && {
-                            backgroundColor: colors.primary,
-                          },
-                          { borderColor: colors.border },
-                        ]}
-                        onPress={() => setCategoryId(category._id)}
-                        activeOpacity={0.7}
-                      >
-                        <Text
+                    {categories.map((category) => {
+                      const isSelected = categoryId === category._id;
+                      return (
+                        <TouchableOpacity
+                          key={category._id}
                           style={[
-                            styles.categoryButtonText,
-                            categoryId === category._id && { color: '#FFFFFF' },
-                            categoryId !== category._id && { color: colors.text },
+                            styles.categoryButton,
+                            {
+                              backgroundColor: isSelected ? colors.primary : colors.inputBackground,
+                              borderColor: isSelected ? colors.primary : colors.border,
+                            },
                           ]}
+                          onPress={() => setCategoryId(category._id)}
+                          activeOpacity={0.7}
                         >
-                          {category.name}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                          <Text
+                            style={[
+                              styles.categoryButtonText,
+                              { color: isSelected ? '#FFFFFF' : colors.text },
+                            ]}
+                          >
+                            {category.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
                 ) : (
                   <View
@@ -604,6 +706,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 16,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 40,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
   },
   clearDateButton: {
     marginTop: 8,

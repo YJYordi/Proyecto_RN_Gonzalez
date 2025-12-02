@@ -132,32 +132,38 @@ export const StudentActivitiesScreen: React.FC = () => {
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
+          {/* Header with Back Button and Hamburger Menu */}
+          <View
             style={[
-              styles.backButton,
+              styles.headerRow,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
-            onPress={() => navigation.navigate('CourseContent', { courseId })}
-            activeOpacity={0.7}
           >
-            <Text style={styles.backIcon}>←</Text>
-            <Text style={[styles.backText, { color: colors.primary }]}>
-              Volver a contenido
-            </Text>
-          </TouchableOpacity>
-
-          {/* Hamburger Menu Button */}
-          <TouchableOpacity
-            style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
-            onPress={() => setMenuVisible(true)}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.hamburgerIcon}>☰</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.navigate('CourseContent', { courseId })}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>
+                ← Volver
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
+              onPress={() => setMenuVisible(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.hamburgerIcon}>☰</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Header */}
-          <View style={styles.header}>
+          <View
+            style={[
+              styles.header,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Text style={[styles.title, { color: colors.text }]}>
               Actividades del Curso
             </Text>
@@ -285,7 +291,7 @@ export const StudentActivitiesScreen: React.FC = () => {
                                     'La fecha de entrega para esta actividad ya ha pasado.'
                                   );
                                 } else {
-                                  Alert.alert('Entregar actividad', 'Funcionalidad de entrega pendiente');
+                                  navigation.navigate('SubmitActivity', { activityId: activity._id, courseId });
                                 }
                               }}
                               disabled={activity.due_date && isDueDatePassed(activity.due_date)}
@@ -334,23 +340,21 @@ export const StudentActivitiesScreen: React.FC = () => {
         visible={menuVisible}
         onClose={() => setMenuVisible(false)}
         onContentPress={() => {
-          setMenuVisible(false);
-          navigation.navigate('CourseContent', { courseId });
+          navigation.navigate('StudentContent', { courseId });
         }}
         onActivitiesPress={() => {
-          setMenuVisible(false);
           // Ya estamos en actividades
         }}
         onGroupsPress={() => {
-          setMenuVisible(false);
           navigation.navigate('ViewGroups', { courseId });
         }}
+        onCategoriesPress={() => {
+          navigation.navigate('StudentCategories', { courseId });
+        }}
         onGradesPress={() => {
-          setMenuVisible(false);
           navigation.navigate('StudentGrades', { courseId });
         }}
         onClassmatesPress={() => {
-          setMenuVisible(false);
           navigation.navigate('Classmates', { courseId });
         }}
         isTeacher={false}
@@ -369,48 +373,39 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  backButton: {
+  headerRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    padding: 16,
     borderRadius: 12,
     borderWidth: 1,
     marginBottom: 20,
-    gap: 8,
   },
-  backIcon: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#4A90E2',
+  backButton: {
+    flex: 1,
   },
   backText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   hamburgerButton: {
-    position: 'absolute',
-    top: 20,
-    right: 20,
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    zIndex: 10,
+    marginLeft: 12,
   },
   hamburgerIcon: {
-    fontSize: 24,
+    fontSize: 20,
     color: '#FFFFFF',
-    fontWeight: 'bold',
   },
   header: {
     marginBottom: 24,
+    padding: 20,
+    borderRadius: 12,
+    borderWidth: 1,
   },
   title: {
     fontSize: 28,

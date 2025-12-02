@@ -77,14 +77,21 @@ export const ProfileScreen: React.FC = () => {
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => navigation.navigate('Home')}
-            activeOpacity={0.7}
+          {/* Header with Back Button */}
+          <View
+            style={[
+              styles.headerRow,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
           >
-            <Text style={[styles.backText, { color: colors.primary }]}>← Volver</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.navigate('Home')}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>← Volver</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Profile Header */}
           {displayUser ? (
@@ -155,10 +162,7 @@ export const ProfileScreen: React.FC = () => {
 
             <TouchableOpacity
               style={styles.menuItem}
-              onPress={() => {
-                // TODO: Implementar pantalla de ajustes
-                Alert.alert('Ajustes', 'Pantalla de ajustes en desarrollo');
-              }}
+              onPress={() => navigation.navigate('EditProfile')}
               activeOpacity={0.7}
             >
               <View style={styles.menuIcon}>
@@ -243,8 +247,17 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  backButton: {
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
     marginBottom: 20,
+  },
+  backButton: {
+    flex: 1,
   },
   backText: {
     fontSize: 16,

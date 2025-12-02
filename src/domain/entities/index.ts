@@ -8,5 +8,7 @@ export * from './CourseMembership';
 export * from './Group';
 export * from './GroupMembership';
 export * from './Activity';
+export * from './ActivitySubmission';
 export * from './Auth';
+export * from './Content';
 

@@ -14,6 +14,7 @@ import { Navbar } from '../components/Navbar';
 import { HamburgerMenu } from '../components/HamburgerMenu';
 import { Button } from '../components/Button';
 import { useTheme } from '../hooks/ThemeContext';
+import { useAuth } from '../auth/AuthContext';
 import { useCategory } from '../hooks/useCategories';
 import { useGroupsByCategory } from '../hooks/useGroups';
 import { useActivitiesByCategory } from '../hooks/useActivities';
@@ -32,7 +33,10 @@ export const CategoryDetailScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { categoryId, courseId } = route.params;
   const { colors } = useTheme();
+  const { userId } = useAuth();
   const container = DIContainer.getInstance();
+  
+  const [isTeacher, setIsTeacher] = useState<boolean>(false);
   
   const { category, loading: categoryLoading, error: categoryError } = useCategory(
     container.getCategoryByIdUseCase,
@@ -42,15 +46,75 @@ export const CategoryDetailScreen: React.FC = () => {
     container.getGroupsByCategoryIdUseCase,
     categoryId
   );
-  const { activities, loading: activitiesLoading, error: activitiesError, refresh: refreshActivities } = useActivitiesByCategory(
+  const { activities: allActivities, loading: activitiesLoading, error: activitiesError, refresh: refreshActivities } = useActivitiesByCategory(
     container.getActivitiesByCategoryIdUseCase,
     categoryId
   );
   
+  // Filtrar actividades ocultas para estudiantes
+  const activities = isTeacher 
+    ? allActivities 
+    : allActivities.filter((activity) => activity.visibility === true);
+  
   const [groupMembersByGroup, setGroupMembersByGroup] = useState<{ [key: string]: string[] }>({});
   const [students, setStudents] = useState<any[]>([]);
+  const [allCategoryContent, setAllCategoryContent] = useState<any[]>([]);
+  const [contentLoading, setContentLoading] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
-  const databaseService = container.getDatabaseService();
+  
+  // Filtrar contenido no visible para estudiantes
+  const categoryContent = isTeacher 
+    ? allCategoryContent 
+    : allCategoryContent.filter((c) => c.is_visible === true);
+
+  const getContentIcon = (type: string) => {
+    const icons: { [key: string]: string } = {
+      file: '📄',
+      url: '🔗',
+      text: '📝',
+    };
+    return icons[type] || '📎';
+  };
+
+  const loadCategoryContent = useCallback(async () => {
+    if (!categoryId) return;
+    try {
+      setContentLoading(true);
+      const contents = await container.getContentsByCategoryIdUseCase.execute(categoryId);
+      setAllCategoryContent(contents);
+    } catch (error) {
+      console.error('Error loading category content:', error);
+      setAllCategoryContent([]);
+    } finally {
+      setContentLoading(false);
+    }
+  }, [categoryId, container]);
+
+  // Verificar si el usuario es profesor o estudiante
+  useEffect(() => {
+    const checkUserRole = async () => {
+      if (!userId || !courseId) return;
+      
+      try {
+        const memberships = await container.getCourseMembershipsByCourseIdUseCase.execute(courseId);
+        const userMembership = memberships.find((m) => m.user_id === userId);
+        
+        if (userMembership) {
+          const role = userMembership.role;
+          setIsTeacher(role === 'profesor' || role === 'teacher');
+        } else {
+          // Si no hay membresía, verificar si es el creador del curso
+          const course = await container.getCourseByIdUseCase.execute(courseId);
+          setIsTeacher(course?.creator_id === userId);
+        }
+      } catch (error) {
+        console.error('Error checking user role:', error);
+        setIsTeacher(false);
+      }
+    };
+
+    checkUserRole();
+  }, [userId, courseId, container]);
 
   // Recargar datos cuando se vuelve a la pantalla
   useFocusEffect(
@@ -58,19 +122,17 @@ export const CategoryDetailScreen: React.FC = () => {
       if (categoryId) {
         refreshGroups();
         refreshActivities();
+        loadCategoryContent();
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [categoryId]) // Solo dependemos de categoryId para evitar loops
+    }, [categoryId, loadCategoryContent])
   );
 
   // Cargar estudiantes del curso
   useEffect(() => {
     const loadStudents = async () => {
       try {
-        const memberships = await databaseService.read('course_memberships', {
-          course_id: courseId,
-          role: 'estudiante',
-        });
+        const memberships = await container.getStudentsByCourseIdUseCase.execute(courseId);
         
         const studentPromises = memberships.map(async (membership: any) => {
           try {
@@ -102,8 +164,8 @@ export const CategoryDetailScreen: React.FC = () => {
       
       for (const group of groups) {
         try {
-          const memberships = await databaseService.read('group_memberships', { group_id: group._id });
-          membersMap[group._id] = memberships.map((m: any) => m.user_id);
+          const memberships = await container.getGroupMembershipsByGroupIdUseCase.execute(group._id);
+          membersMap[group._id] = memberships.map((m) => m.user_id);
         } catch (error) {
           console.error(`Error loading members for group ${group._id}:`, error);
           membersMap[group._id] = [];
@@ -160,29 +222,36 @@ export const CategoryDetailScreen: React.FC = () => {
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
+          {/* Header with Back Button and Hamburger Menu */}
+          <View
             style={[
-              styles.backButton,
+              styles.headerRow,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
-            onPress={() => navigation.navigate('TeacherCategories', { courseId })}
-            activeOpacity={0.7}
           >
-            <Text style={styles.backIcon}>←</Text>
-            <Text style={[styles.backText, { color: colors.primary }]}>
-              Volver a categorías
-            </Text>
-          </TouchableOpacity>
-
-          {/* Hamburger Menu Button */}
-          <TouchableOpacity
-            style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
-            onPress={() => setMenuVisible(true)}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.hamburgerIcon}>☰</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => {
+                if (isTeacher) {
+                  navigation.navigate('TeacherCategories', { courseId });
+                } else {
+                  navigation.navigate('StudentCategories', { courseId });
+                }
+              }}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>
+                ← Volver
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
+              onPress={() => setMenuVisible(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.hamburgerIcon}>☰</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Header */}
           <View style={styles.header}>
@@ -228,15 +297,17 @@ export const CategoryDetailScreen: React.FC = () => {
               <Text style={[styles.sectionTitle, { color: colors.text }]}>
                 Grupos ({groups.length})
               </Text>
-              <Button
-                title="Agregar Grupo"
-                onPress={() => {
-                  // TODO: Implementar modal para crear grupo
-                  navigation.navigate('TeacherGroups', { courseId });
-                }}
-                variant="primary"
-                style={styles.sectionButton}
-              />
+              {isTeacher && (
+                <Button
+                  title="Agregar Grupo"
+                  onPress={() => {
+                    // TODO: Implementar modal para crear grupo
+                    navigation.navigate('TeacherGroups', { courseId });
+                  }}
+                  variant="primary"
+                  style={styles.sectionButton}
+                />
+              )}
             </View>
 
             {groupsLoading ? (
@@ -314,12 +385,14 @@ export const CategoryDetailScreen: React.FC = () => {
               <Text style={[styles.sectionTitle, { color: colors.text }]}>
                 Actividades ({activities.length})
               </Text>
-              <Button
-                title="Nueva Actividad"
-                onPress={() => navigation.navigate('CreateActivity', { categoryId })}
-                variant="primary"
-                style={styles.sectionButton}
-              />
+              {isTeacher && (
+                <Button
+                  title="Nueva Actividad"
+                  onPress={() => navigation.navigate('CreateActivity', { categoryId })}
+                  variant="primary"
+                  style={styles.sectionButton}
+                />
+              )}
             </View>
 
             {activitiesLoading ? (
@@ -385,19 +458,152 @@ export const CategoryDetailScreen: React.FC = () => {
               </View>
             )}
           </View>
+
+          {/* Content Section */}
+          <View
+            style={[
+              styles.section,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                Contenido ({categoryContent.length})
+              </Text>
+            </View>
+
+            {contentLoading ? (
+              <View style={styles.loadingSection}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={[styles.loadingSectionText, { color: colors.textSecondary }]}>
+                  Cargando contenido...
+                </Text>
+              </View>
+            ) : categoryContent.length > 0 ? (
+              <View style={styles.contentList}>
+                {categoryContent.map((item) => (
+                  <View
+                    key={item._id}
+                    style={[
+                      styles.contentCard,
+                      { backgroundColor: colors.card, borderColor: colors.border },
+                    ]}
+                  >
+                    <View style={[styles.contentIcon, { backgroundColor: colors.inputBackground }]}>
+                      <Text style={styles.contentIconText}>{getContentIcon(item.type)}</Text>
+                    </View>
+                    <View style={styles.contentDetails}>
+                      <View style={styles.contentTitleRow}>
+                        <Text style={[styles.contentTitle, { color: colors.text }]}>
+                          {item.title}
+                        </Text>
+                        {!item.is_visible && (
+                          <View style={[styles.hiddenBadge, { backgroundColor: colors.error + '20' }]}>
+                            <Text style={[styles.hiddenBadgeText, { color: colors.error }]}>
+                              Oculto
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text
+                        style={[styles.contentDescription, { color: colors.textSecondary }]}
+                      >
+                        {item.description || 'Sin descripción'}
+                      </Text>
+                      <View style={styles.contentMeta}>
+                        <Text style={[styles.contentType, { color: colors.textSecondary }]}>
+                          {item.type === 'file' ? 'Archivo' : item.type === 'url' ? 'URL' : 'Texto'}
+                        </Text>
+                        <Text style={[styles.contentDate, { color: colors.textSecondary }]}>
+                          📅 {formatDate(item.created_at.toString())}
+                        </Text>
+                      </View>
+                      {item.type === 'text' && (
+                        <Text
+                          style={[
+                            styles.contentText,
+                            { color: colors.text, backgroundColor: colors.inputBackground },
+                          ]}
+                        >
+                          {item.content}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.emptySection,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.emptySectionText, { color: colors.textSecondary }]}>
+                  No hay contenido relacionado con esta categoría
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
       </ScrollView>
 
       <HamburgerMenu
         visible={menuVisible}
         onClose={() => setMenuVisible(false)}
-        onContentPress={() => navigation.navigate('TeacherContent', { courseId })}
-        onActivitiesPress={() => navigation.navigate('TeacherActivities', { courseId })}
-        onGroupsPress={() => navigation.navigate('TeacherGroups', { courseId })}
-        onCategoriesPress={() => navigation.navigate('TeacherCategories', { courseId })}
-        onGradesPress={() => Alert.alert('Calificaciones', 'Funcionalidad pendiente')}
-        onStudentsPress={() => navigation.navigate('TeacherStudents', { courseId })}
-        isTeacher={true}
+        onContentPress={() => {
+          setMenuVisible(false);
+          if (isTeacher) {
+            navigation.navigate('TeacherContent', { courseId });
+          } else {
+            navigation.navigate('StudentContent', { courseId });
+          }
+        }}
+        onActivitiesPress={() => {
+          setMenuVisible(false);
+          if (isTeacher) {
+            navigation.navigate('TeacherActivities', { courseId });
+          } else {
+            navigation.navigate('StudentActivities', { courseId });
+          }
+        }}
+        onGroupsPress={() => {
+          setMenuVisible(false);
+          if (isTeacher) {
+            navigation.navigate('TeacherGroups', { courseId });
+          } else {
+            navigation.navigate('ViewGroups', { courseId });
+          }
+        }}
+        onCategoriesPress={() => {
+          setMenuVisible(false);
+          if (isTeacher) {
+            navigation.navigate('TeacherCategories', { courseId });
+          } else {
+            navigation.navigate('StudentCategories', { courseId });
+          }
+        }}
+        onGradesPress={() => {
+          setMenuVisible(false);
+          if (isTeacher) {
+            Alert.alert('Calificaciones', 'Funcionalidad pendiente');
+          } else {
+            navigation.navigate('StudentGrades', { courseId });
+          }
+        }}
+        onStudentsPress={() => {
+          setMenuVisible(false);
+          if (isTeacher) {
+            navigation.navigate('TeacherStudents', { courseId });
+          }
+        }}
+        onClassmatesPress={() => {
+          setMenuVisible(false);
+          if (!isTeacher) {
+            navigation.navigate('Classmates', { courseId });
+          }
+        }}
+        isTeacher={isTeacher}
       />
     </View>
   );
@@ -413,24 +619,21 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  backButton: {
+  headerRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    padding: 16,
     borderRadius: 12,
     borderWidth: 1,
     marginBottom: 20,
-    gap: 8,
   },
-  backIcon: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#4A90E2',
+  backButton: {
+    flex: 1,
   },
   backText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   header: {
     marginBottom: 24,
@@ -613,25 +816,91 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   hamburgerButton: {
-    position: 'absolute',
-    top: 20,
-    right: 20,
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    zIndex: 10,
+    marginLeft: 12,
   },
   hamburgerIcon: {
-    fontSize: 24,
+    fontSize: 20,
     color: '#FFFFFF',
-    fontWeight: 'bold',
+  },
+  contentList: {
+    gap: 12,
+  },
+  contentCard: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    gap: 16,
+    alignItems: 'flex-start',
+  },
+  contentIcon: {
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+  },
+  contentIconText: {
+    fontSize: 32,
+  },
+  contentDetails: {
+    flex: 1,
+    minWidth: 0, // Permite que el contenido se ajuste correctamente
+  },
+  contentTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+    gap: 8,
+  },
+  contentTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    flex: 1,
+    flexShrink: 1,
+  },
+  hiddenBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    alignSelf: 'flex-start',
+  },
+  hiddenBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  contentDescription: {
+    fontSize: 14,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  contentMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 8,
+    flexWrap: 'wrap',
+  },
+  contentType: {
+    fontSize: 12,
+    textTransform: 'capitalize',
+    fontWeight: '500',
+  },
+  contentDate: {
+    fontSize: 12,
+  },
+  contentText: {
+    fontSize: 14,
+    marginTop: 8,
+    lineHeight: 20,
+    padding: 12,
+    borderRadius: 8,
   },
 });
 

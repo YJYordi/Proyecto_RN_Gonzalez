@@ -317,23 +317,21 @@ export const StudentGradesScreen: React.FC = () => {
         visible={menuVisible}
         onClose={() => setMenuVisible(false)}
         onContentPress={() => {
-          setMenuVisible(false);
-          navigation.navigate('CourseContent', { courseId });
+          navigation.navigate('StudentContent', { courseId });
         }}
         onActivitiesPress={() => {
-          setMenuVisible(false);
           navigation.navigate('StudentActivities', { courseId });
         }}
         onGroupsPress={() => {
-          setMenuVisible(false);
           navigation.navigate('ViewGroups', { courseId });
         }}
+        onCategoriesPress={() => {
+          navigation.navigate('StudentCategories', { courseId });
+        }}
         onGradesPress={() => {
-          setMenuVisible(false);
           // Ya estamos en calificaciones
         }}
         onClassmatesPress={() => {
-          setMenuVisible(false);
           navigation.navigate('Classmates', { courseId });
         }}
         isTeacher={false}

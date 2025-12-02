@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import { Navbar } from '../components/Navbar';
 import { Button } from '../components/Button';
 import { HamburgerMenu } from '../components/HamburgerMenu';
 import { useTheme } from '../hooks/ThemeContext';
+import { useAuth } from '../auth/AuthContext';
 import { DIContainer } from '../../di/container';
 import { RootStackParamList } from '../navigation/types';
 
@@ -32,7 +33,11 @@ export const CreateCategoryScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { courseId } = route.params;
   const { colors } = useTheme();
+  const { userId } = useAuth();
   const container = DIContainer.getInstance();
+  
+  const [isTeacher, setIsTeacher] = useState<boolean>(false);
+  const [checkingRole, setCheckingRole] = useState<boolean>(true);
   
   const [categoryName, setCategoryName] = useState('');
   const [groupingMethod, setGroupingMethod] = useState<'random' | 'self'>('random');
@@ -40,6 +45,74 @@ export const CreateCategoryScreen: React.FC = () => {
   const [numGroups, setNumGroups] = useState('3');
   const [loading, setLoading] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [numStudents, setNumStudents] = useState<number | null>(null);
+
+  // Verificar si el usuario es profesor y cargar número de estudiantes
+  useEffect(() => {
+    const checkUserRole = async () => {
+      if (!userId || !courseId) {
+        setCheckingRole(false);
+        return;
+      }
+      
+      try {
+        setCheckingRole(true);
+        const memberships = await container.getCourseMembershipsByCourseIdUseCase.execute(courseId);
+        const userMembership = memberships.find((m) => m.user_id === userId);
+        
+        if (userMembership) {
+          const role = userMembership.role;
+          const teacherRole = role === 'profesor' || role === 'teacher';
+          setIsTeacher(teacherRole);
+          
+          if (!teacherRole) {
+            Alert.alert('Acceso denegado', 'Solo los profesores pueden crear categorías.');
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home');
+            }
+          }
+        } else {
+          // Si no hay membresía, verificar si es el creador del curso
+          const course = await container.getCourseByIdUseCase.execute(courseId);
+          const isCreator = course?.creator_id === userId;
+          setIsTeacher(isCreator);
+          
+          if (!isCreator) {
+            Alert.alert('Acceso denegado', 'Solo los profesores pueden crear categorías.');
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home');
+            }
+          }
+        }
+        
+        // Cargar número de estudiantes del curso
+        try {
+          const students = await container.getStudentsByCourseIdUseCase.execute(courseId);
+          setNumStudents(students.length);
+        } catch (error) {
+          console.error('Error loading students count:', error);
+        }
+      } catch (error) {
+        console.error('Error checking user role:', error);
+        Alert.alert('Error', 'No se pudo verificar el rol del usuario.');
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate('Home');
+        }
+      } finally {
+        setCheckingRole(false);
+      }
+    };
+
+    if (courseId && userId) {
+      checkUserRole();
+    }
+  }, [userId, courseId, container, navigation]);
 
   const handleCreateCategory = async () => {
     if (!categoryName.trim()) {
@@ -57,6 +130,40 @@ export const CreateCategoryScreen: React.FC = () => {
     if (isNaN(numGroupsValue) || numGroupsValue < 1 || numGroupsValue > 20) {
       Alert.alert('Error', 'El número de grupos debe estar entre 1 y 20');
       return;
+    }
+
+    // Validar número mínimo de grupos para asignación aleatoria
+    if (groupingMethod === 'random') {
+      try {
+        // Obtener todos los estudiantes del curso
+        const courseMemberships = await container.getStudentsByCourseIdUseCase.execute(courseId);
+        const students = courseMemberships.filter(
+          (m) => m.role === 'estudiante' || m.role === 'student'
+        );
+        
+        const numStudents = students.length;
+        
+        if (numStudents > 0) {
+          // Calcular el número mínimo de grupos necesarios
+          const minGroupsRequired = Math.ceil(numStudents / maxSize);
+          
+          if (numGroupsValue < minGroupsRequired) {
+            Alert.alert(
+              'Número de grupos insuficiente',
+              `El curso tiene ${numStudents} estudiante${numStudents !== 1 ? 's' : ''}.\n\n` +
+              `Con un máximo de ${maxSize} estudiante${maxSize !== 1 ? 's' : ''} por grupo, ` +
+              `se necesitan al menos ${minGroupsRequired} grupo${minGroupsRequired !== 1 ? 's' : ''} ` +
+              `para asignar a todos los estudiantes.\n\n` +
+              `Por favor, ingresa un número de grupos mayor o igual a ${minGroupsRequired}.`,
+              [{ text: 'Entendido' }]
+            );
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('Error validando número de grupos:', error);
+        // Continuar con la creación si hay error al validar
+      }
     }
 
     setLoading(true);
@@ -132,7 +239,7 @@ export const CreateCategoryScreen: React.FC = () => {
           console.log(`🎲 Iniciando asignación aleatoria de estudiantes a grupos...`);
           
           // Obtener todos los estudiantes del curso
-          const courseMemberships = await container.courseMembershipRepository.getByCourseId(courseId);
+          const courseMemberships = await container.getStudentsByCourseIdUseCase.execute(courseId);
           const students = courseMemberships.filter(
             (m) => m.role === 'estudiante' || m.role === 'student'
           );
@@ -223,6 +330,21 @@ export const CreateCategoryScreen: React.FC = () => {
       setLoading(false);
     }
   };
+
+  // No mostrar la pantalla si no es profesor o si aún se está verificando
+  if (checkingRole || (courseId && !isTeacher)) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <Navbar />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+            {checkingRole ? 'Verificando permisos...' : 'Cargando...'}
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -372,7 +494,17 @@ export const CreateCategoryScreen: React.FC = () => {
                     styles.input,
                     {
                       backgroundColor: colors.inputBackground,
-                      borderColor: colors.inputBorder,
+                      borderColor: (() => {
+                        if (groupingMethod === 'random' && numStudents !== null && numStudents > 0) {
+                          const maxSizeValue = parseInt(maxGroupSize) || 3;
+                          const minGroupsRequired = Math.ceil(numStudents / maxSizeValue);
+                          const numGroupsValue = parseInt(numGroups) || 0;
+                          if (numGroupsValue > 0 && numGroupsValue < minGroupsRequired) {
+                            return colors.error;
+                          }
+                        }
+                        return colors.inputBorder;
+                      })(),
                       color: colors.text,
                     },
                   ]}
@@ -382,11 +514,38 @@ export const CreateCategoryScreen: React.FC = () => {
                   onChangeText={setNumGroups}
                   keyboardType="number-pad"
                 />
-                <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                  {groupingMethod === 'random'
-                    ? 'Número de grupos a crear (mínimo 1, máximo 20). Los estudiantes se asignarán aleatoriamente.'
-                    : 'Número de grupos a crear (mínimo 1, máximo 20). Los estudiantes podrán unirse a estos grupos.'}
-                </Text>
+                {(() => {
+                  const maxSizeValue = parseInt(maxGroupSize) || 3;
+                  const minGroupsRequired = numStudents !== null && numStudents > 0 
+                    ? Math.ceil(numStudents / maxSizeValue)
+                    : null;
+                  const numGroupsValue = parseInt(numGroups) || 0;
+                  const isInsufficient = groupingMethod === 'random' && 
+                    minGroupsRequired !== null && 
+                    numGroupsValue > 0 && 
+                    numGroupsValue < minGroupsRequired;
+                  
+                  return (
+                    <>
+                      {isInsufficient && (
+                        <View style={[styles.warningBox, { backgroundColor: colors.error + '20', borderColor: colors.error }]}>
+                          <Text style={[styles.warningText, { color: colors.error }]}>
+                            ⚠️ Número de grupos insuficiente. Se necesitan al menos {minGroupsRequired} grupo{minGroupsRequired !== 1 ? 's' : ''} para asignar a todos los estudiantes.
+                          </Text>
+                        </View>
+                      )}
+                      <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                        {groupingMethod === 'random'
+                          ? minGroupsRequired !== null
+                            ? `Número de grupos a crear (mínimo ${minGroupsRequired}, máximo 20). ` +
+                              `El curso tiene ${numStudents} estudiante${numStudents !== 1 ? 's' : ''} ` +
+                              `y máximo ${maxSizeValue} por grupo. Los estudiantes se asignarán aleatoriamente.`
+                            : 'Número de grupos a crear (mínimo 1, máximo 20). Los estudiantes se asignarán aleatoriamente.'
+                          : 'Número de grupos a crear (mínimo 1, máximo 20). Los estudiantes podrán unirse a estos grupos.'}
+                      </Text>
+                    </>
+                  );
+                })()}
               </View>
 
               <View style={styles.formActions}>
@@ -546,6 +705,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 16,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 40,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+  },
+  warningBox: {
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  warningText: {
+    fontSize: 13,
+    fontWeight: '500',
+    lineHeight: 18,
   },
 });
 

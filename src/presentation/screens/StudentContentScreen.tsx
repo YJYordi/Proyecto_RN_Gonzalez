@@ -1,127 +1,174 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  ActivityIndicator,
+  Linking,
+  Alert,
 } from 'react-native';
+import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Navbar } from '../components/Navbar';
-import { useTheme } from '../hooks/useTheme';
+import { HamburgerMenu } from '../components/HamburgerMenu';
+import { useTheme } from '../hooks/ThemeContext';
+import { useCourse } from '../hooks/useCourse';
+import { DIContainer } from '../../di/container';
+import { RootStackParamList } from '../navigation/types';
 
-// Mock data - mismo que TeacherContentScreen
-const mockContent = {
-  '1': [
-    {
-      _id: 'content_001',
-      title: 'Guía de Instalación',
-      description: 'Documento con los pasos detallados para instalar React Native',
-      type: 'document',
-      created_at: '2024-01-16T10:00:00Z',
-    },
-    {
-      _id: 'content_002',
-      title: 'Video Introductorio',
-      description: 'Video explicativo sobre los conceptos básicos',
-      type: 'video',
-      url: 'https://example.com/video',
-      created_at: '2024-01-17T14:00:00Z',
-    },
-    {
-      _id: 'content_003',
-      title: 'Recursos Adicionales',
-      description: 'Enlaces útiles para profundizar en el tema',
-      type: 'link',
-      url: 'https://reactnative.dev/docs/getting-started',
-      created_at: '2024-01-18T09:00:00Z',
-    },
-  ],
-};
-
-const mockCourses = {
-  '1': {
-    _id: '1',
-    name: 'Introducción a React Native',
-  },
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+type RouteProp = {
+  key: string;
+  name: 'StudentContent';
+  params: { courseId: string };
 };
 
 const getContentIcon = (type: string) => {
   const icons: { [key: string]: string } = {
-    document: '📄',
-    video: '🎥',
-    link: '🔗',
+    file: '📄',
+    url: '🔗',
     text: '📝',
   };
   return icons[type] || '📎';
 };
 
-interface StudentContentScreenProps {
-  courseId: string;
-  onBackPress?: () => void;
-  onCreateCoursePress?: () => void;
-  onMyCoursesPress?: () => void;
-  onProfilePress?: () => void;
-}
-
-export const StudentContentScreen: React.FC<StudentContentScreenProps> = ({
-  courseId,
-  onBackPress,
-  onCreateCoursePress,
-  onMyCoursesPress,
-  onProfilePress,
-}) => {
+export const StudentContentScreen: React.FC = () => {
+  const route = useRoute<RouteProp>();
+  const navigation = useNavigation<NavigationProp>();
+  const { courseId } = route.params;
   const { colors } = useTheme();
+  const container = DIContainer.getInstance();
+  
+  const { course, loading: courseLoading, error: courseError } = useCourse(
+    container.getCourseByIdUseCase,
+    courseId
+  );
+  
   const [content, setContent] = useState<any[]>([]);
-  const [course, setCourse] = useState<any>(null);
+  const [contentLoading, setContentLoading] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
 
-  useEffect(() => {
-    const courseData = mockCourses[courseId as keyof typeof mockCourses];
-    setCourse(courseData);
-    const courseContent = mockContent[courseId as keyof typeof mockContent] || [];
-    setContent(courseContent);
-  }, [courseId]);
+  const loadContent = useCallback(async () => {
+    if (!courseId) return;
+    
+    try {
+      setContentLoading(true);
+      const contents = await container.getContentsByCourseIdUseCase.execute(courseId);
+      // Filtrar solo contenido visible y ordenar
+      const visibleContents = contents
+        .filter((c) => c.is_visible)
+        .sort((a, b) => {
+          if (a.order !== undefined && b.order !== undefined) {
+            return a.order - b.order;
+          }
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        });
+      setContent(visibleContents);
+    } catch (error: any) {
+      console.error('Error loading content:', error);
+      setContent([]);
+    } finally {
+      setContentLoading(false);
+    }
+  }, [courseId, container]);
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('es-ES', {
+  useFocusEffect(
+    useCallback(() => {
+      loadContent();
+    }, [loadContent])
+  );
+
+  const formatDate = (date: Date | string) => {
+    const dateObj = typeof date === 'string' ? new Date(date) : date;
+    return dateObj.toLocaleDateString('es-ES', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
     });
   };
 
-  if (!course) {
+  const handleOpenContent = async (item: any) => {
+    if (item.type === 'url' || item.type === 'file') {
+      try {
+        const canOpen = await Linking.canOpenURL(item.content);
+        if (canOpen) {
+          await Linking.openURL(item.content);
+        } else {
+          Alert.alert('Error', 'No se puede abrir este enlace');
+        }
+      } catch (error) {
+        Alert.alert('Error', 'No se pudo abrir el enlace');
+      }
+    }
+  };
+
+  if (courseLoading || contentLoading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Text style={{ color: colors.text }}>Curso no encontrado</Text>
+        <Navbar />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+            Cargando contenido...
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (courseError || !course) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <Navbar />
+        <View style={styles.errorContainer}>
+          <Text style={[styles.errorText, { color: colors.error }]}>
+            {courseError || 'Curso no encontrado'}
+          </Text>
+        </View>
       </View>
     );
   }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Navbar
-        onHomePress={onBackPress}
-        onCreateCoursePress={onCreateCoursePress}
-        onMyCoursesPress={onMyCoursesPress}
-        onProfilePress={onProfilePress}
-      />
+      <Navbar />
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={onBackPress}
-            activeOpacity={0.7}
+          {/* Header with Back Button and Hamburger Menu */}
+          <View
+            style={[
+              styles.headerRow,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
           >
-            <Text style={[styles.backText, { color: colors.primary }]}>
-              ← Volver
-            </Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.navigate('CourseContent', { courseId })}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>
+                ← Volver
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
+              onPress={() => setMenuVisible(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.hamburgerIcon}>☰</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Header */}
-          <View style={styles.header}>
+          <View
+            style={[
+              styles.header,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Text style={[styles.title, { color: colors.text }]}>
               Contenido General del Curso
             </Text>
@@ -141,13 +188,15 @@ export const StudentContentScreen: React.FC<StudentContentScreenProps> = ({
                     { backgroundColor: colors.surface, borderColor: colors.border },
                   ]}
                 >
-                  <View style={styles.contentIcon}>
+                  <View style={[styles.contentIcon, { backgroundColor: colors.inputBackground }]}>
                     <Text style={styles.contentIconText}>{getContentIcon(item.type)}</Text>
                   </View>
                   <View style={styles.contentDetails}>
-                    <Text style={[styles.contentTitle, { color: colors.text }]}>
-                      {item.title}
-                    </Text>
+                    <View style={styles.contentTitleRow}>
+                      <Text style={[styles.contentTitle, { color: colors.text }]}>
+                        {item.title}
+                      </Text>
+                    </View>
                     <Text
                       style={[styles.contentDescription, { color: colors.textSecondary }]}
                     >
@@ -155,22 +204,32 @@ export const StudentContentScreen: React.FC<StudentContentScreenProps> = ({
                     </Text>
                     <View style={styles.contentMeta}>
                       <Text style={[styles.contentType, { color: colors.textSecondary }]}>
-                        {item.type}
+                        {item.type === 'file' ? 'Archivo' : item.type === 'url' ? 'URL' : 'Texto'}
                       </Text>
                       <Text style={[styles.contentDate, { color: colors.textSecondary }]}>
                         📅 {formatDate(item.created_at)}
                       </Text>
                     </View>
-                    {item.url && (
+                    {(item.type === 'url' || item.type === 'file') && (
                       <TouchableOpacity
                         style={styles.viewButton}
-                        onPress={() => {}}
+                        onPress={() => handleOpenContent(item)}
                         activeOpacity={0.7}
                       >
                         <Text style={[styles.viewButtonText, { color: colors.primary }]}>
-                          Ver contenido →
+                          {item.type === 'url' ? 'Abrir URL →' : 'Ver archivo →'}
                         </Text>
                       </TouchableOpacity>
+                    )}
+                    {item.type === 'text' && (
+                      <Text
+                        style={[
+                          styles.contentText,
+                          { color: colors.text, backgroundColor: colors.inputBackground },
+                        ]}
+                      >
+                        {item.content}
+                      </Text>
                     )}
                   </View>
                 </View>
@@ -190,6 +249,30 @@ export const StudentContentScreen: React.FC<StudentContentScreenProps> = ({
           )}
         </View>
       </ScrollView>
+
+      <HamburgerMenu
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        onContentPress={() => {
+          // Ya estamos en contenido
+        }}
+        onActivitiesPress={() => {
+          navigation.navigate('StudentActivities', { courseId });
+        }}
+        onGroupsPress={() => {
+          navigation.navigate('ViewGroups', { courseId });
+        }}
+        onCategoriesPress={() => {
+          navigation.navigate('StudentCategories', { courseId });
+        }}
+        onGradesPress={() => {
+          navigation.navigate('StudentGrades', { courseId });
+        }}
+        onClassmatesPress={() => {
+          navigation.navigate('Classmates', { courseId });
+        }}
+        isTeacher={false}
+      />
     </View>
   );
 };
@@ -204,8 +287,17 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  backButton: {
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
     marginBottom: 20,
+  },
+  backButton: {
+    flex: 1,
   },
   backText: {
     fontSize: 16,
@@ -213,6 +305,21 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 24,
+    padding: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  hamburgerButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+  hamburgerIcon: {
+    fontSize: 20,
+    color: '#FFFFFF',
   },
   title: {
     fontSize: 28,
@@ -231,23 +338,33 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     gap: 16,
+    alignItems: 'flex-start',
   },
   contentIcon: {
     width: 60,
     height: 60,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 8,
   },
   contentIconText: {
     fontSize: 32,
   },
   contentDetails: {
     flex: 1,
+    minWidth: 0, // Permite que el contenido se ajuste correctamente
+  },
+  contentTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+    gap: 8,
   },
   contentTitle: {
     fontSize: 18,
     fontWeight: '600',
-    marginBottom: 8,
+    flex: 1,
+    flexShrink: 1,
   },
   contentDescription: {
     fontSize: 14,
@@ -256,12 +373,15 @@ const styles = StyleSheet.create({
   },
   contentMeta: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
     marginBottom: 8,
+    flexWrap: 'wrap',
   },
   contentType: {
     fontSize: 12,
     textTransform: 'capitalize',
+    fontWeight: '500',
   },
   contentDate: {
     fontSize: 12,
@@ -272,6 +392,33 @@ const styles = StyleSheet.create({
   viewButtonText: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  contentText: {
+    fontSize: 14,
+    marginTop: 8,
+    lineHeight: 20,
+    padding: 12,
+    borderRadius: 8,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  errorText: {
+    fontSize: 16,
+    textAlign: 'center',
   },
   emptyState: {
     borderRadius: 12,

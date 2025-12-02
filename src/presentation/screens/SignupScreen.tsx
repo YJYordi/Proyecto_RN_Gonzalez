@@ -14,6 +14,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Button } from '../components/Button';
 import { useTheme } from '../hooks/useTheme';
 import { useAuth } from '../auth/AuthContext';
+import { getAuthErrorMessage, getAuthErrorTitle } from '../utils/authErrorHandler';
 
 interface SignupScreenProps {
   onSignupSuccess?: () => void;
@@ -76,7 +77,9 @@ export const SignupScreen: React.FC<SignupScreenProps> = ({
         ]
       );
     } catch (error: any) {
-      Alert.alert('Error al registrar', error.message || 'No se pudo crear la cuenta');
+      const errorTitle = getAuthErrorTitle(error, 'signup');
+      const errorMessage = getAuthErrorMessage(error);
+      Alert.alert(errorTitle, errorMessage);
     } finally {
       setLoading(false);
     }

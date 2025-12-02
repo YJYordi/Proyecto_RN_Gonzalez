@@ -132,7 +132,7 @@ export const CourseManagementScreen: React.FC = () => {
             onPress={() => navigation.navigate('MyCourses')}
           >
             <Text style={[styles.backText, { color: colors.primary }]}>
-              ← Volver a mis cursos
+              ← Volver
             </Text>
           </TouchableOpacity>
         </View>
@@ -146,20 +146,30 @@ export const CourseManagementScreen: React.FC = () => {
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
+          {/* Header with Back Button and Hamburger Menu */}
+          <View
             style={[
-              styles.backButton,
+              styles.headerRow,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
-            onPress={() => navigation.navigate('MyCourses')}
-            activeOpacity={0.7}
           >
-            <Text style={styles.backIcon}>←</Text>
-            <Text style={[styles.backText, { color: colors.primary }]}>
-              Volver a mis cursos
-            </Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.navigate('MyCourses')}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>
+                ← Volver
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
+              onPress={() => setMenuVisible(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.hamburgerIcon}>☰</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Course Header */}
           <View
@@ -194,15 +204,6 @@ export const CourseManagementScreen: React.FC = () => {
               </View>
             </View>
           </View>
-
-          {/* Hamburger Menu Button */}
-          <TouchableOpacity
-            style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
-            onPress={() => setMenuVisible(true)}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.hamburgerIcon}>☰</Text>
-          </TouchableOpacity>
 
           {/* Management Options */}
           <View
@@ -277,7 +278,7 @@ export const CourseManagementScreen: React.FC = () => {
                   styles.managementCard,
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
-                onPress={() => Alert.alert('Editar curso', 'Funcionalidad pendiente')}
+                onPress={() => navigation.navigate('EditCourse', { courseId })}
                 activeOpacity={0.7}
               >
                 <Text style={styles.managementIcon}>✏️</Text>
@@ -379,12 +380,30 @@ export const CourseManagementScreen: React.FC = () => {
       <HamburgerMenu
         visible={menuVisible}
         onClose={() => setMenuVisible(false)}
-        onContentPress={() => navigation.navigate('TeacherContent', { courseId })}
-        onActivitiesPress={() => navigation.navigate('TeacherActivities', { courseId })}
-        onGroupsPress={() => navigation.navigate('TeacherGroups', { courseId })}
-        onCategoriesPress={() => navigation.navigate('TeacherCategories', { courseId })}
-        onGradesPress={() => Alert.alert('Calificaciones', 'Funcionalidad pendiente')}
-        onStudentsPress={() => navigation.navigate('TeacherStudents', { courseId })}
+        onContentPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherContent', { courseId });
+        }}
+        onActivitiesPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherActivities', { courseId });
+        }}
+        onGroupsPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherGroups', { courseId });
+        }}
+        onCategoriesPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherCategories', { courseId });
+        }}
+        onGradesPress={() => {
+          setMenuVisible(false);
+          Alert.alert('Calificaciones', 'Funcionalidad pendiente');
+        }}
+        onStudentsPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherStudents', { courseId });
+        }}
         isTeacher={true}
       />
     </View>
@@ -401,24 +420,21 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  backButton: {
+  headerRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    padding: 16,
     borderRadius: 12,
     borderWidth: 1,
     marginBottom: 20,
-    gap: 8,
   },
-  backIcon: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#4A90E2',
+  backButton: {
+    flex: 1,
   },
   backText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   courseHeader: {
     borderRadius: 16,
@@ -448,23 +464,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   hamburgerButton: {
-    position: 'absolute',
-    top: 20,
-    right: 20,
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    alignItems: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: 'center',
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    zIndex: 10,
+    alignItems: 'center',
+    marginLeft: 12,
   },
   hamburgerIcon: {
-    fontSize: 24,
+    fontSize: 20,
     color: '#FFFFFF',
   },
   section: {

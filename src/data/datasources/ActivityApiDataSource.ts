@@ -42,7 +42,10 @@ export class ActivityApiDataSource implements IActivityDataSource {
   }
 
   async update(id: string, activity: any): Promise<any> {
-    return await this.databaseService.update('activities', '_id', id, activity);
+    const updated = await this.databaseService.update('activities', '_id', id, activity);
+    // Después de actualizar, leer el registro actualizado para asegurar que tenemos los datos más recientes
+    const activities = await this.databaseService.read('activities', { _id: id });
+    return activities.length > 0 ? activities[0] : updated;
   }
 
   async delete(id: string): Promise<boolean> {

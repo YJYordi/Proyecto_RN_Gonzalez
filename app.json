@@ -14,15 +14,36 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.proyectorn.app"
+      "bundleIdentifier": "com.proyectorn.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Esta aplicación necesita acceso a tu ubicación para proporcionar funcionalidades basadas en ubicación.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Esta aplicación necesita acceso a tu ubicación en todo momento para proporcionar funcionalidades en segundo plano.",
+        "UIBackgroundModes": ["location", "fetch"]
+      }
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#ffffff"
       },
-      "package": "com.proyectorn.app"
+      "package": "com.proyectorn.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION"
+      ]
     },
-    "plugins": [],
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Esta aplicación necesita acceso a tu ubicación para proporcionar funcionalidades basadas en ubicación.",
+          "locationAlwaysPermission": "Esta aplicación necesita acceso a tu ubicación en todo momento para proporcionar funcionalidades en segundo plano.",
+          "locationWhenInUsePermission": "Esta aplicación necesita acceso a tu ubicación para proporcionar funcionalidades basadas en ubicación."
+        }
+      ]
+    ],
     "scheme": "proyectorn",
     "sdkVersion": "51.0.0"
   }

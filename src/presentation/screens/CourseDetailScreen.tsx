@@ -45,6 +45,9 @@ export const CourseDetailScreen: React.FC = () => {
   const [isEnrolled, setIsEnrolled] = useState(false);
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [checkingEnrollment, setCheckingEnrollment] = useState(true);
+  const [userMembershipId, setUserMembershipId] = useState<string | null>(null);
+  const [isTeacher, setIsTeacher] = useState<boolean>(false);
+  const [unsubscribing, setUnsubscribing] = useState(false);
 
   // Función para verificar si el usuario está inscrito
   const checkEnrollment = React.useCallback(async () => {
@@ -55,12 +58,25 @@ export const CourseDetailScreen: React.FC = () => {
 
     try {
       setCheckingEnrollment(true);
-      const memberships = await container.courseMembershipRepository.getByCourseId(courseId);
+      const memberships = await container.getCourseMembershipsByCourseIdUseCase.execute(courseId);
       const userMembership = memberships.find((m) => m.user_id === userId);
       setIsEnrolled(!!userMembership);
+      if (userMembership) {
+        setUserMembershipId(userMembership._id);
+        // Verificar si es profesor
+        const role = userMembership.role;
+        setIsTeacher(role === 'profesor' || role === 'teacher');
+      } else {
+        setUserMembershipId(null);
+        // Si no hay membresía, verificar si es el creador del curso
+        if (course) {
+          setIsTeacher(course.creator_id === userId);
+        }
+      }
     } catch (error) {
       console.error('Error checking enrollment:', error);
       setIsEnrolled(false);
+      setUserMembershipId(null);
     } finally {
       setCheckingEnrollment(false);
     }
@@ -131,7 +147,57 @@ export const CourseDetailScreen: React.FC = () => {
   };
 
   const handleGoToCourse = () => {
-    navigation.navigate('CourseContent', { courseId });
+    if (course?.creator_id === userId || isTeacher) {
+      // Si es el creador o profesor, ir a gestión del curso
+      navigation.navigate('CourseManagement', { courseId });
+    } else {
+      // Si es estudiante, ir a contenido del curso
+      navigation.navigate('CourseContent', { courseId });
+    }
+  };
+
+  const handleUnsubscribe = () => {
+    if (!course || !userMembershipId) return;
+
+    Alert.alert(
+      'Desinscribirse del curso',
+      `¿Estás seguro de que deseas desinscribirte del curso "${course.name}"? Podrás volver a inscribirte más tarde usando el código del curso.`,
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+        },
+        {
+          text: 'Desinscribirse',
+          style: 'destructive',
+          onPress: async () => {
+            setUnsubscribing(true);
+            try {
+              const success = await container.deleteCourseMembershipUseCase.execute(userMembershipId);
+              if (success) {
+                Alert.alert(
+                  'Éxito',
+                  'Te has desinscrito del curso exitosamente',
+                  [
+                    {
+                      text: 'OK',
+                      onPress: () => navigation.navigate('MyCourses'),
+                    },
+                  ]
+                );
+              } else {
+                throw new Error('No se pudo desinscribir del curso');
+              }
+            } catch (error: any) {
+              const errorMessage = error?.message || 'No se pudo desinscribir del curso';
+              Alert.alert('Error', errorMessage);
+            } finally {
+              setUnsubscribing(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   if (!course) {
@@ -155,7 +221,7 @@ export const CourseDetailScreen: React.FC = () => {
             activeOpacity={0.7}
           >
             <Text style={[styles.backText, { color: colors.primary }]}>
-              ← Volver a cursos
+              ← Volver
             </Text>
           </TouchableOpacity>
 
@@ -200,12 +266,52 @@ export const CourseDetailScreen: React.FC = () => {
                   disabled={isEnrolling}
                 />
               ) : (
-                <Button
-                  title="Ir al curso"
-                  onPress={handleGoToCourse}
-                  variant="primary"
-                  style={styles.enrollButton}
-                />
+                <>
+                  <Button
+                    title="Ir al curso"
+                    onPress={handleGoToCourse}
+                    variant="primary"
+                    style={styles.enrollButton}
+                  />
+                  {!isTeacher && (
+                    <View
+                      style={[
+                        styles.unsubscribeSection,
+                        { backgroundColor: colors.surface, borderColor: colors.error },
+                      ]}
+                    >
+                      <Text style={[styles.unsubscribeSectionTitle, { color: colors.error }]}>
+                        Zona de peligro
+                      </Text>
+                      <Text style={[styles.unsubscribeSectionDescription, { color: colors.textSecondary }]}>
+                        Desinscribirse de este curso te removerá de todas las categorías, grupos y actividades asociadas. Podrás volver a inscribirte más tarde usando el código del curso.
+                      </Text>
+                      <TouchableOpacity
+                        style={[
+                          styles.unsubscribeButton,
+                          { 
+                            backgroundColor: colors.error,
+                            opacity: unsubscribing ? 0.6 : 1,
+                          },
+                        ]}
+                        onPress={handleUnsubscribe}
+                        disabled={unsubscribing}
+                        activeOpacity={0.8}
+                      >
+                        {unsubscribing ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <>
+                            <Text style={styles.unsubscribeIcon}>🚪</Text>
+                            <Text style={styles.unsubscribeButtonText}>
+                              Desinscribirse del curso
+                            </Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </>
               )}
             </View>
           </View>
@@ -390,6 +496,39 @@ const styles = StyleSheet.create({
   },
   checkingText: {
     fontSize: 14,
+  },
+  unsubscribeSection: {
+    borderRadius: 16,
+    padding: 24,
+    marginTop: 20,
+    borderWidth: 2,
+  },
+  unsubscribeSectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    marginBottom: 12,
+  },
+  unsubscribeSectionDescription: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  unsubscribeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    gap: 8,
+  },
+  unsubscribeIcon: {
+    fontSize: 18,
+  },
+  unsubscribeButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
 

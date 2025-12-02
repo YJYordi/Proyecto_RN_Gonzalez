@@ -13,6 +13,7 @@ import {
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Navbar } from '../components/Navbar';
+import { HamburgerMenu } from '../components/HamburgerMenu';
 import { Button } from '../components/Button';
 import { useTheme } from '../hooks/ThemeContext';
 import { useCourse } from '../hooks/useCourse';
@@ -52,18 +53,15 @@ export const TeacherGroupsScreen: React.FC = () => {
   const [newGroupName, setNewGroupName] = useState('');
   const [addStudentModalVisible, setAddStudentModalVisible] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
-  const databaseService = container.getDatabaseService();
+  const [menuVisible, setMenuVisible] = useState(false);
 
   // Cargar estudiantes del curso
   useEffect(() => {
     const loadStudents = async () => {
       try {
-        const memberships = await databaseService.read('course_memberships', {
-          course_id: courseId,
-          role: 'estudiante',
-        });
+        const memberships = await container.getStudentsByCourseIdUseCase.execute(courseId);
         
-        const studentPromises = memberships.map(async (membership: any) => {
+        const studentPromises = memberships.map(async (membership) => {
           try {
             const user = await container.getUserByAuthIdUseCase.execute(membership.user_id);
             return user;
@@ -103,8 +101,8 @@ export const TeacherGroupsScreen: React.FC = () => {
             // Cargar miembros de cada grupo
             for (const group of groups) {
               try {
-                const memberships = await databaseService.read('group_memberships', { group_id: group._id });
-                membersMap[group._id] = memberships.map((m: any) => m.user_id);
+                const memberships = await container.getGroupMembershipsByGroupIdUseCase.execute(group._id);
+                membersMap[group._id] = memberships.map((m) => m.user_id);
               } catch (error) {
                 console.error(`Error loading members for group ${group._id}:`, error);
                 membersMap[group._id] = [];
@@ -183,7 +181,7 @@ export const TeacherGroupsScreen: React.FC = () => {
       await container.addStudentToGroupUseCase.execute(selectedGroupId, studentId);
       
       // Recargar miembros del grupo
-      const updatedMemberships = await container.groupMembershipRepository.getByGroupId(selectedGroupId);
+      const updatedMemberships = await container.getGroupMembershipsByGroupIdUseCase.execute(selectedGroupId);
       setGroupMembersByGroup((prev) => ({
         ...prev,
         [selectedGroupId]: updatedMemberships.map((m) => m.user_id),
@@ -205,11 +203,11 @@ export const TeacherGroupsScreen: React.FC = () => {
     const groups = groupsByCategory[categoryId] || [];
     const maxGroupSize = category.max_group_size || 3;
     
-    // Obtener todos los estudiantes del curso (no solo los sin asignar)
-    const allStudents = students;
+    // Obtener solo los estudiantes sin asignar
+    const unassignedStudents = getUnassignedStudents(categoryId);
     
-    if (allStudents.length === 0) {
-      Alert.alert('Info', 'No hay estudiantes en el curso para asignar a grupos.');
+    if (unassignedStudents.length === 0) {
+      Alert.alert('Info', 'No hay estudiantes sin asignar para asignar a grupos.');
       return;
     }
 
@@ -219,79 +217,121 @@ export const TeacherGroupsScreen: React.FC = () => {
     }
 
     Alert.alert(
-      'Confirmar reasignación',
-      `Se reasignarán ${allStudents.length} estudiantes aleatoriamente a ${groups.length} grupos (máximo ${maxGroupSize} por grupo). Los estudiantes actualmente asignados serán removidos de sus grupos. ¿Deseas continuar?`,
+      'Confirmar asignación',
+      `Se asignarán ${unassignedStudents.length} estudiante${unassignedStudents.length !== 1 ? 's' : ''} sin asignar aleatoriamente a ${groups.length} grupo${groups.length !== 1 ? 's' : ''} (máximo ${maxGroupSize} por grupo). Los estudiantes ya asignados no serán movidos. ¿Deseas continuar?`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Reasignar',
+          text: 'Asignar',
           onPress: async () => {
             try {
-              // Paso 1: Remover todos los estudiantes de los grupos existentes
-              console.log('🔄 Iniciando reasignación aleatoria...');
+              console.log('🔄 Iniciando asignación aleatoria de estudiantes sin asignar...');
               
+              // Obtener el número actual de miembros en cada grupo
+              const groupCounts: { [key: string]: number } = {};
               for (const group of groups) {
                 const currentMembers = groupMembersByGroup[group._id] || [];
-                for (const memberId of currentMembers) {
-                  try {
-                    // Obtener la membresía para eliminarla
-                    const memberships = await container.groupMembershipRepository.getByGroupId(group._id);
-                    const membership = memberships.find((m) => m.user_id === memberId);
-                    if (membership) {
-                      await container.groupMembershipRepository.delete(membership._id);
-                    }
-                  } catch (error) {
-                    console.error(`Error removiendo estudiante ${memberId} del grupo ${group._id}:`, error);
-                  }
-                }
+                groupCounts[group._id] = currentMembers.length;
               }
               
-              console.log('✅ Estudiantes removidos de grupos existentes');
+              // Paso 1: Mezclar aleatoriamente los estudiantes sin asignar
+              const shuffledStudents = [...unassignedStudents].sort(() => Math.random() - 0.5);
               
-              // Paso 2: Mezclar aleatoriamente los estudiantes
-              const shuffledStudents = [...allStudents].sort(() => Math.random() - 0.5);
-              
-              // Paso 3: Asignar estudiantes a grupos de forma round-robin, respetando el máximo por grupo
+              // Paso 2: Asignar estudiantes a grupos de forma round-robin, respetando el máximo por grupo
               let currentGroupIndex = 0;
               let assignedCount = 0;
-              const groupCounts = new Array(groups.length).fill(0);
+              let currentGroups = [...groups]; // Copia de los grupos para poder agregar nuevos
               
-              for (const student of shuffledStudents) {
+              for (let studentIndex = 0; studentIndex < shuffledStudents.length; studentIndex++) {
+                const student = shuffledStudents[studentIndex];
+                
                 // Buscar el siguiente grupo que no esté lleno
                 let attempts = 0;
-                while (groupCounts[currentGroupIndex] >= maxGroupSize && attempts < groups.length) {
-                  currentGroupIndex = (currentGroupIndex + 1) % groups.length;
+                let foundGroup = false;
+                
+                while (attempts < currentGroups.length) {
+                  const currentGroup = currentGroups[currentGroupIndex];
+                  const currentCount = groupCounts[currentGroup._id] || 0;
+                  
+                  if (currentCount < maxGroupSize) {
+                    // Este grupo tiene espacio, asignar aquí
+                    try {
+                      await container.addStudentToGroupUseCase.execute(
+                        currentGroup._id,
+                        student.auth_id
+                      );
+                      groupCounts[currentGroup._id] = (groupCounts[currentGroup._id] || 0) + 1;
+                      assignedCount++;
+                      foundGroup = true;
+                      
+                      if (__DEV__) {
+                        console.log(`✅ Estudiante ${student.name} asignado a ${currentGroup.name} (${groupCounts[currentGroup._id]}/${maxGroupSize})`);
+                      }
+                    } catch (assignError: any) {
+                      console.error(`❌ Error asignando estudiante ${student.name} a grupo ${currentGroup.name}:`, assignError);
+                    }
+                    break;
+                  }
+                  
+                  // Mover al siguiente grupo
+                  currentGroupIndex = (currentGroupIndex + 1) % currentGroups.length;
                   attempts++;
                 }
                 
-                // Si todos los grupos están llenos, no podemos asignar más estudiantes
-                if (groupCounts[currentGroupIndex] >= maxGroupSize) {
-                  console.warn(`⚠️ Todos los grupos están llenos. No se pueden asignar más estudiantes.`);
-                  break;
-                }
-                
-                // Asignar estudiante al grupo actual
-                try {
-                  await container.addStudentToGroupUseCase.execute(
-                    groups[currentGroupIndex]._id,
-                    student.auth_id
-                  );
-                  groupCounts[currentGroupIndex]++;
-                  assignedCount++;
-                  
-                  if (__DEV__) {
-                    console.log(`✅ Estudiante ${student.name} asignado a ${groups[currentGroupIndex].name} (${groupCounts[currentGroupIndex]}/${maxGroupSize})`);
+                // Si no se encontró un grupo con espacio, crear nuevos grupos
+                if (!foundGroup) {
+                  const remainingStudents = shuffledStudents.length - studentIndex;
+                  if (remainingStudents > 0) {
+                    // Calcular cuántos grupos adicionales se necesitan
+                    const groupsNeeded = Math.ceil(remainingStudents / maxGroupSize);
+                    console.log(`⚠️ Todos los grupos están llenos. Creando ${groupsNeeded} grupo${groupsNeeded !== 1 ? 's' : ''} adicional${groupsNeeded !== 1 ? 'es' : ''} para asignar ${remainingStudents} estudiante${remainingStudents !== 1 ? 's' : ''} restante${remainingStudents !== 1 ? 's' : ''}...`);
+                    
+                    // Crear los grupos necesarios
+                    const newGroups: any[] = [];
+                    const existingGroupCount = currentGroups.length;
+                    
+                    for (let i = 1; i <= groupsNeeded; i++) {
+                      const groupName = `Grupo ${String.fromCharCode(64 + existingGroupCount + i)}`; // A, B, C, etc.
+                      try {
+                        const newGroup = await container.createGroupUseCase.execute({
+                          name: groupName,
+                          category_id: categoryId,
+                        });
+                        newGroups.push(newGroup);
+                        groupCounts[newGroup._id] = 0; // Inicializar contador del nuevo grupo
+                        
+                        if (__DEV__) {
+                          console.log(`✅ Grupo creado: ${newGroup.name} (ID: ${newGroup._id})`);
+                        }
+                      } catch (createError: any) {
+                        console.error(`❌ Error creando grupo ${groupName}:`, createError);
+                      }
+                    }
+                    
+                    // Agregar los nuevos grupos a la lista
+                    currentGroups = [...currentGroups, ...newGroups];
+                    
+                    // Si se crearon grupos, continuar asignando desde el primer nuevo grupo
+                    if (newGroups.length > 0) {
+                      currentGroupIndex = existingGroupCount; // Empezar desde el primer nuevo grupo
+                      // Reintentar asignar este estudiante
+                      studentIndex--; // Decrementar para volver a procesar este estudiante
+                      continue;
+                    } else {
+                      // No se pudieron crear grupos, salir
+                      console.warn(`⚠️ No se pudieron crear grupos adicionales. ${remainingStudents} estudiantes no pudieron ser asignados.`);
+                      break;
+                    }
+                  } else {
+                    break;
                   }
-                } catch (assignError: any) {
-                  console.error(`❌ Error asignando estudiante ${student.name} a grupo ${groups[currentGroupIndex].name}:`, assignError);
-                  // Continuar con el siguiente estudiante
                 }
                 
-                // Mover al siguiente grupo
-                currentGroupIndex = (currentGroupIndex + 1) % groups.length;
+                // Mover al siguiente grupo para la siguiente asignación
+                currentGroupIndex = (currentGroupIndex + 1) % currentGroups.length;
               }
               
-              console.log(`📊 Reasignación completada: ${assignedCount}/${allStudents.length} estudiantes asignados a grupos`);
+              console.log(`📊 Asignación completada: ${assignedCount}/${unassignedStudents.length} estudiantes sin asignar fueron asignados a grupos`);
               
               // Recargar grupos y miembros
               const updatedGroups = await container.getGroupsByCategoryIdUseCase.execute(categoryId);
@@ -304,7 +344,7 @@ export const TeacherGroupsScreen: React.FC = () => {
               const membersMap: { [key: string]: string[] } = {};
               for (const group of updatedGroups) {
                 try {
-                  const memberships = await container.groupMembershipRepository.getByGroupId(group._id);
+                  const memberships = await container.getGroupMembershipsByGroupIdUseCase.execute(group._id);
                   membersMap[group._id] = memberships.map((m) => m.user_id);
                 } catch (error) {
                   console.error(`Error loading members for group ${group._id}:`, error);
@@ -317,18 +357,27 @@ export const TeacherGroupsScreen: React.FC = () => {
                 ...membersMap,
               }));
               
-              if (assignedCount < allStudents.length) {
-                const remaining = allStudents.length - assignedCount;
-                Alert.alert(
-                  'Reasignación completada',
-                  `Se asignaron ${assignedCount} de ${allStudents.length} estudiantes. ${remaining} estudiantes no pudieron ser asignados (todos los grupos están llenos).`
-                );
+              // Determinar si se crearon grupos adicionales
+              const groupsCreated = updatedGroups.length - groups.length;
+              
+              if (assignedCount < unassignedStudents.length) {
+                const remaining = unassignedStudents.length - assignedCount;
+                let message = `Se asignaron ${assignedCount} de ${unassignedStudents.length} estudiantes sin asignar.`;
+                if (groupsCreated > 0) {
+                  message += ` Se crearon ${groupsCreated} grupo${groupsCreated !== 1 ? 's' : ''} adicional${groupsCreated !== 1 ? 'es' : ''} para asignar a los estudiantes.`;
+                }
+                message += ` ${remaining} estudiante${remaining !== 1 ? 's' : ''} no pudieron ser asignados.`;
+                Alert.alert('Asignación completada', message);
               } else {
-                Alert.alert('Éxito', `Se reasignaron ${assignedCount} estudiantes aleatoriamente a los grupos.`);
+                let message = `Se asignaron ${assignedCount} estudiante${assignedCount !== 1 ? 's' : ''} sin asignar aleatoriamente a los grupos.`;
+                if (groupsCreated > 0) {
+                  message += ` Se crearon ${groupsCreated} grupo${groupsCreated !== 1 ? 's' : ''} adicional${groupsCreated !== 1 ? 'es' : ''} para completar la asignación.`;
+                }
+                Alert.alert('Éxito', message);
               }
             } catch (error: any) {
-              console.error('Error en reasignación aleatoria:', error);
-              const errorMessage = error?.message || 'No se pudo completar la reasignación';
+              console.error('Error en asignación aleatoria:', error);
+              const errorMessage = error?.message || 'No se pudo completar la asignación';
               Alert.alert('Error', errorMessage);
             }
           },
@@ -399,19 +448,38 @@ export const TeacherGroupsScreen: React.FC = () => {
 
       <ScrollView style={styles.scrollView}>
         <View style={styles.content}>
-          {/* Back Button */}
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => navigation.navigate('CourseManagement', { courseId })}
-            activeOpacity={0.7}
+          {/* Header with Back Button and Hamburger Menu */}
+          <View
+            style={[
+              styles.headerRow,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
           >
-            <Text style={[styles.backText, { color: colors.primary }]}>
-              ← Volver a gestión
-            </Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.navigate('CourseManagement', { courseId })}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.backText, { color: colors.primary }]}>
+                ← Volver
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.hamburgerButton, { backgroundColor: colors.primary }]}
+              onPress={() => setMenuVisible(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.hamburgerIcon}>☰</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Header */}
-          <View style={styles.header}>
+          <View
+            style={[
+              styles.header,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Text style={[styles.title, { color: colors.text }]}>Gestión de Grupos</Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               {course.name}
@@ -583,7 +651,7 @@ export const TeacherGroupsScreen: React.FC = () => {
                                       await container.removeStudentFromGroupUseCase.execute(group._id, member.auth_id);
                                       
                                       // Recargar miembros
-                                      const updatedMemberships = await container.groupMembershipRepository.getByGroupId(group._id);
+                                      const updatedMemberships = await container.getGroupMembershipsByGroupIdUseCase.execute(group._id);
                                       setGroupMembersByGroup((prev) => ({
                                         ...prev,
                                         [group._id]: updatedMemberships.map((m) => m.user_id),
@@ -805,6 +873,32 @@ export const TeacherGroupsScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+
+      <HamburgerMenu
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        onContentPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherContent', { courseId });
+        }}
+        onActivitiesPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherActivities', { courseId });
+        }}
+        onGroupsPress={() => {
+          setMenuVisible(false);
+          // Ya estamos en grupos
+        }}
+        onStudentsPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherStudents', { courseId });
+        }}
+        onCategoriesPress={() => {
+          setMenuVisible(false);
+          navigation.navigate('TeacherCategories', { courseId });
+        }}
+        onGradesPress={undefined}
+      />
     </View>
   );
 };
@@ -819,8 +913,17 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
   },
-  backButton: {
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
     marginBottom: 20,
+  },
+  backButton: {
+    flex: 1,
   },
   backText: {
     fontSize: 16,
@@ -828,6 +931,21 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 24,
+    padding: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  hamburgerButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+  hamburgerIcon: {
+    fontSize: 20,
+    color: '#FFFFFF',
   },
   title: {
     fontSize: 28,
